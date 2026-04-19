@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Yums Quiz - Auth</title>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: white; margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        .container { width: 100%; max-width: 380px; background: #1e293b; padding: 30px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); text-align: center; }
+        .tabs { display: flex; margin-bottom: 20px; background: #0f172a; border-radius: 10px; padding: 5px; }
+        .tab { flex: 1; padding: 10px; cursor: pointer; border-radius: 8px; font-weight: bold; transition: 0.3s; color: #94a3b8; }
+        .active-tab { background: #38bdf8; color: #0f172a; }
+        input { width: 100%; padding: 12px; margin: 8px 0; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: white; box-sizing: border-box; }
+        button { width: 100%; padding: 15px; margin-top: 15px; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; background: #38bdf8; color: #0f172a; font-size: 16px; }
+        .hidden { display: none; }
+        #leaderboard { margin-top: 20px; background: rgba(0,0,0,0.2); padding: 15px; border-radius: 10px; text-align: left; }
+        .score-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #334155; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+<div class="container" id="auth-box">
+    <h2 style="color:#38bdf8">YUMS QUIZ 🚀</h2>
+    
+    <div class="tabs">
+        <div id="tab-login" class="tab active-tab" onclick="switchTab('login')">LOGIN</div>
+        <div id="tab-reg" class="tab" onclick="switchTab('reg')">REGISTER</div>
+    </div>
+
+    <!-- FORM LOGIN -->
+    <div id="form-login">
+        <input type="text" id="login-user" placeholder="Nama / Username">
+        <input type="password" id="login-pass" placeholder="Password">
+        <button onclick="doLogin()">MASUK</button>
+    </div>
+
+    <!-- FORM REGISTER -->
+    <div id="form-reg" class="hidden">
+        <input type="text" id="reg-user" placeholder="Nama Baru">
+        <input type="email" id="reg-gmail" placeholder="Gmail (Rekod)">
+        <input type="password" id="reg-pass" placeholder="Password Baru">
+        <button onclick="doRegister()">DAFTAR & MASUK</button>
+    </div>
+</div>
+
+<!-- GAME SCREEN -->
+<div class="container hidden" id="game-screen">
+    <div id="display-name" style="color:#38bdf8; font-weight:bold; margin-bottom:10px;"></div>
+    <h2 id="question-text">Menunggu soalan...</h2>
+    <div id="options-box"></div>
+    <div style="margin: 20px 0; color:#fbbf24">SKOR: <span id="my-score">0</span></div>
+    <div id="leaderboard">
+        <h4 style="text-align:center">🏆 RANKING LIVE</h4>
+        <div id="leaderboardList"></div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyAJt3l31rSi5BzWqvXaPIa4yV5vHOe1VdA",
+        authDomain: "yums-96a30.firebaseapp.com",
+        databaseURL: "https://yums-96a30-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "yums-96a30",
+        storageBucket: "yums-96a30.firebasestorage.app",
+        messagingSenderId: "840307171091",
+        appId: "1:840307171091:web:de52404a44bd9b1cab44e6"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    function switchTab(type) {
+        if(type === 'login') {
+            document.getElementById('form-login').classList.remove('hidden');
+            document.getElementById('form-reg').classList.add('hidden');
+            document.getElementById('tab-login').classList.add('active-tab');
+            document.getElementById('tab-reg').classList.remove('active-tab');
+        } else {
+            document.getElementById('form-login').classList.add('hidden');
+            document.getElementById('form-reg').classList.remove('hidden');
+            document.getElementById('tab-login').classList.remove('active-tab');
+            document.getElementById('tab-reg').classList.add('active-tab');
+        }
+    }
+
+    // LOGIN FUNCTION
+    function doLogin() {
+        const name = document.getElementById('login-user').value.trim();
+        const pass = document.getElementById('login-pass').value;
+        db.ref('users/' + name).once('value', snap => {
+            const data = snap.val();
+            if(data && data.password === pass) {
+                enterGame(name);
+            } else { alert("Nama atau Password salah!"); }
+        });
+    }
+
+    // REGISTER FUNCTION
+    function doRegister() {
+        const name = document.getElementById('reg-user').value.trim();
+        const gmail = document.getElementById('reg-gmail').value.trim();
+        const pass = document.getElementById('reg-pass').value;
+        if(!name || !gmail || !pass) return alert("Lengkapkan borang!");
+
+        db.ref('users/' + name).set({
+            username: name,
+            gmail: gmail,
+            password: pass,
+            created: Date.now()
+        }).then(() => enterGame(name));
+    }
+
+    function enterGame(name) {
+        localStorage.setItem('last_user', name);
+        document.getElementById('auth-box').classList.add('hidden');
+        document.getElementById('game-screen').classList.remove('hidden');
+        document.getElementById('display-name').innerText = "PLAYER: " + name;
+        startRealtime(name);
+    }
+
+    function startRealtime(user) {
+        db.ref('quiz/scores/' + user).on('value', snap => { document.getElementById('my-score').innerText = snap.val() || 0; });
+        db.ref('quiz/current').on('value', snap => {
+            const q = snap.val();
+            if(!q) return;
+            document.getElementById('question-text').innerText = q.text;
+            const box = document.getElementById('options-box');
+            box.innerHTML = "";
+            q.options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.style.background = "white"; btn.style.color = "#0f172a"; btn.style.width = "100%"; btn.style.padding = "10px"; btn.style.margin = "5px 0"; btn.style.borderRadius = "8px"; btn.style.fontWeight = "bold";
+                btn.innerText = opt;
+                btn.onclick = () => {
+                    if(opt === q.correct) {
+                        db.ref('quiz/scores/' + user).transaction(s => (s || 0) + 10);
+                        alert("BETUL!");
+                    } else { alert("SALAH!"); }
+                    box.innerHTML = "Menunggu soalan seterusnya...";
+                };
+                box.appendChild(btn);
+            });
+        });
+        db.ref('quiz/scores').on('value', snap => {
+            const list = document.getElementById('leaderboardList');
+            list.innerHTML = "";
+            let arr = [];
+            snap.forEach(c => arr.push({n: c.key, s: c.val()}));
+            arr.sort((a,b) => b.s - a.s).forEach(p => {
+                list.innerHTML += `<div class="score-row"><span>${p.n}</span><span>${p.s} PT</span></div>`;
+            });
+        });
+    }
+
+    // Auto-fill last user
+    window.onload = () => {
+        const last = localStorage.getItem('last_user');
+        if(last) document.getElementById('login-user').value = last;
+    };
+</script>
+</body>
+</html>
